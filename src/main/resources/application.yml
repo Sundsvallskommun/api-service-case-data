@@ -1,6 +1,11 @@
 #========================================
 # Common settings
 #========================================
+dept44:
+  rabbitmq:
+    # Publishing to party-overview. The broker and the AMQP user, from the secret
+    # api-fabriken-case-data-user-credentials, are set per environment in spring.rabbitmq
+    enabled: true
 spring:
   application:
     name: api-service-case-data
@@ -178,6 +183,16 @@ integration:
     url: ${config.json-schema.base-url}
     connectTimeout: 5
     readTimeout: 20
+  party-overview:
+    # The namespaces whose errands are published. Only SBK_MEX until the data protection officer has decided on
+    # parking permits and paratransit (party-overview, decision 37)
+    namespaces:
+      - SBK_MEX
+    relay:
+      enabled: true          # false pauses publishing. The outbox rows are still written, and published in order once it is true again
+      batch-size: 500
+      maximum-run-time: PT4M # below the relay's shedlock-lock-at-most-for
+      unhealthy-after: PT15M # the health indicator is DOWN when the oldest row in the outbox is older
 
 #----------------------------------------
 # Circuit breakers
@@ -260,3 +275,8 @@ scheduler:
     cron: 0 */1 * * * *
     shedlock-lock-at-most-for: PT2M
     maximum-execution-time: PT1M
+  party-overview-relay:
+    # Runs on a thread of its own, not the one the other jobs share
+    name: party_overview_relay
+    cron: 0 */1 * * * *
+    shedlock-lock-at-most-for: PT5M

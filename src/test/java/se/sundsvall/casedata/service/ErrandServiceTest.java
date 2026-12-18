@@ -3,6 +3,7 @@ package se.sundsvall.casedata.service;
 import com.turkraft.springfilter.converter.FilterSpecificationConverter;
 import generated.se.sundsvall.relation.Relation;
 import generated.se.sundsvall.relation.ResourceIdentifier;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -33,14 +34,17 @@ import se.sundsvall.casedata.integration.db.ErrandRepository;
 import se.sundsvall.casedata.integration.db.model.ErrandEntity;
 import se.sundsvall.casedata.integration.eventlog.EventlogIntegration;
 import se.sundsvall.casedata.integration.relation.RelationClient;
+import se.sundsvall.casedata.service.partyoverview.ErrandChanged;
 import se.sundsvall.casedata.service.util.mappers.EntityMapper;
 import se.sundsvall.casedata.service.util.mappers.ErrandExtraParameterMapper;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 import se.sundsvall.dept44.support.Identifier;
 import se.sundsvall.dept44.support.Identifier.Type;
 
+import static java.time.temporal.ChronoUnit.SECONDS;
 import static java.util.Optional.empty;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -132,7 +136,27 @@ class ErrandServiceTest {
 		// Assert
 		verify(processServiceMock).startProcess(inputErrand);
 		verify(errandRepositoryMock, times(2)).save(any());
-		verifyNoMoreInteractions(processServiceMock, errandRepositoryMock);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.created(inputErrand));
+		verifyNoMoreInteractions(processServiceMock, errandRepositoryMock, applicationEventPublisherMock);
+	}
+
+	@Test
+	void createWhenTheProcessCannotBeStarted() {
+		// Arrange
+		final var inputErrandDTO = createErrand();
+		inputErrandDTO.setCaseType("PARKING_PERMIT");
+		final var inputErrand = toErrandEntity(inputErrandDTO, MUNICIPALITY_ID, NAMESPACE);
+		inputErrand.setId(new Random().nextLong(1, 1000));
+
+		when(errandRepositoryMock.save(any())).thenReturn(inputErrand);
+		when(processServiceMock.startProcess(inputErrand)).thenThrow(new IllegalStateException("The process could not be started"));
+
+		// Act
+		assertThrows(IllegalStateException.class, () -> errandService.create(inputErrandDTO, MUNICIPALITY_ID, NAMESPACE, null));
+
+		// Assert - the change is rolled back, and nothing is told to party-overview
+		verify(errandRepositoryMock).delete(inputErrand);
+		verifyNoInteractions(applicationEventPublisherMock);
 	}
 
 	@Test
@@ -185,6 +209,8 @@ class ErrandServiceTest {
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(id, MUNICIPALITY_ID, NAMESPACE);
 		verify(attachmentRepositoryMock).deleteAll(attachments);
 		verify(errandRepositoryMock).delete(entity);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.deleted(entity));
+		verifyNoMoreInteractions(applicationEventPublisherMock);
 	}
 
 	@Test
@@ -242,7 +268,10 @@ class ErrandServiceTest {
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verify(applicationEventPublisherMock).publishEvent(updatedErrand);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(updatedErrand));
 		verify(notificationServiceMock).create(eq(MUNICIPALITY_ID), eq(NAMESPACE), notificationCaptor.capture(), same(updatedErrand));
+		// So that the version changes also when the patch changes nothing on the errand itself
+		assertThat(updatedErrand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 
 		assertThat(notificationCaptor.getValue().getDescription()).isEqualTo("Ärende uppdaterat");
 		assertThat(notificationCaptor.getValue().getType()).isEqualTo("UPDATE");
@@ -356,6 +385,7 @@ class ErrandServiceTest {
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verify(applicationEventPublisherMock).publishEvent(updatedErrand);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(updatedErrand));
 		verify(eventlogIntegrationMock).sendEventlogEvent(MUNICIPALITY_ID, updatedErrand, status);
 		verify(notificationServiceMock).create(eq(MUNICIPALITY_ID), eq(NAMESPACE), notificationCaptor.capture(), same(updatedErrand));
 
@@ -389,6 +419,7 @@ class ErrandServiceTest {
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verify(applicationEventPublisherMock).publishEvent(updatedErrand);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(updatedErrand));
 		verify(eventlogIntegrationMock, never()).sendEventlogEvent(any(), any(), any());
 		verify(notificationServiceMock).create(eq(MUNICIPALITY_ID), eq(NAMESPACE), notificationCaptor.capture(), same(updatedErrand));
 

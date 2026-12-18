@@ -7,8 +7,11 @@ import se.sundsvall.casedata.api.model.Status;
 import se.sundsvall.casedata.integration.db.ErrandRepository;
 import se.sundsvall.casedata.integration.db.model.ErrandEntity;
 import se.sundsvall.casedata.integration.eventlog.EventlogIntegration;
+import se.sundsvall.casedata.service.partyoverview.ErrandChanged;
 import se.sundsvall.dept44.problem.Problem;
 
+import static java.time.OffsetDateTime.now;
+import static java.time.ZoneId.systemDefault;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static se.sundsvall.casedata.service.util.Constants.ERRAND_ENTITY_NOT_FOUND;
 import static se.sundsvall.casedata.service.util.mappers.EntityMapper.toStatusEntity;
@@ -32,8 +35,10 @@ public class StatusService {
 		final var statusEntity = toStatusEntity(status);
 		oldErrand.setStatus(statusEntity);
 		oldErrand.getStatuses().add(statusEntity);
+		oldErrand.setUpdated(now(systemDefault()));
 		final var updatedErrand = errandRepository.saveAndFlush(oldErrand);
 		applicationEventPublisher.publishEvent(updatedErrand);
+		applicationEventPublisher.publishEvent(ErrandChanged.updated(updatedErrand));
 		eventlogIntegration.sendEventlogEvent(municipalityId, updatedErrand, status);
 	}
 

@@ -316,6 +316,17 @@
         primary key (id)
     ) engine=InnoDB;
 
+    create table party_overview_outbox (
+        municipality_id varchar(4) not null,
+        created datetime(6) not null,
+        id bigint not null auto_increment,
+        version bigint,
+        object_type varchar(32) not null,
+        object_id varchar(255) not null,
+        activities longtext not null,
+        primary key (id)
+    ) engine=InnoDB;
+
     create table related_errand (
         errand_id bigint,
         related_errand_id bigint,
@@ -472,6 +483,9 @@
 
     create index idx_notification_owner_id 
        on notification (owner_id);
+
+    create index idx_party_overview_outbox_object_type_object_id 
+       on party_overview_outbox (object_type, object_id);
 
     create index idx_stakeholder_municipality_id 
        on stakeholder (municipality_id);
