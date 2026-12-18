@@ -1,0 +1,13 @@
+{
+	"request": {
+		"method": "POST",
+		"urlPath": "/landandexploitation/2281/SBK_MEX/process/start/3"
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/json"
+		},
+		"bodyFileName": "common/responses/postStartProcess200.json",
+		"status": 200
+	}
+}

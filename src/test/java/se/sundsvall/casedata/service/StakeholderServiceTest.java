@@ -1,5 +1,6 @@
 package se.sundsvall.casedata.service;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
@@ -23,11 +24,14 @@ import se.sundsvall.casedata.integration.db.model.StakeholderEntity;
 import se.sundsvall.casedata.integration.db.model.enums.AddressCategory;
 import se.sundsvall.casedata.integration.db.model.enums.ContactType;
 import se.sundsvall.casedata.integration.db.model.enums.StakeholderType;
+import se.sundsvall.casedata.service.partyoverview.ErrandChanged;
 import se.sundsvall.casedata.service.util.mappers.EntityMapper;
 import se.sundsvall.dept44.problem.ThrowableProblem;
 
+import static java.time.temporal.ChronoUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -217,7 +221,10 @@ class StakeholderServiceTest {
 
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(1L, MUNICIPALITY_ID, NAMESPACE);
 		verify(stakeholderRepositoryMock).save(stakeholder);
-		verifyNoMoreInteractions(stakeholderRepositoryMock);
+		// Only party-overview is told: the process is not updated on this change, as before
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
+		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
+		verifyNoMoreInteractions(stakeholderRepositoryMock, applicationEventPublisherMock);
 	}
 
 	@Test
@@ -239,7 +246,10 @@ class StakeholderServiceTest {
 		// Assert
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errandId, MUNICIPALITY_ID, NAMESPACE);
 		verify(stakeholderRepositoryMock).save(entity);
-		verifyNoMoreInteractions(stakeholderRepositoryMock, errandRepositoryMock);
+		// Only party-overview is told: the process is not updated on this change, as before
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
+		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
+		verifyNoMoreInteractions(stakeholderRepositoryMock, errandRepositoryMock, applicationEventPublisherMock);
 	}
 
 	@Test
@@ -266,6 +276,8 @@ class StakeholderServiceTest {
 			.isEqualTo(stakeholders.getFirst());
 
 		verify(applicationEventPublisherMock).publishEvent(errand);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
+		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 		verifyNoMoreInteractions(errandRepositoryMock, applicationEventPublisherMock);
 	}
 
@@ -289,6 +301,8 @@ class StakeholderServiceTest {
 		// Assert
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errandId, MUNICIPALITY_ID, NAMESPACE);
 		verify(applicationEventPublisherMock).publishEvent(errand);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
+		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verifyNoMoreInteractions(errandRepositoryMock, applicationEventPublisherMock);
 	}
@@ -324,6 +338,8 @@ class StakeholderServiceTest {
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verify(applicationEventPublisherMock).publishEvent(errand);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
+		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 		verifyNoMoreInteractions(errandRepositoryMock, applicationEventPublisherMock);
 	}
 }

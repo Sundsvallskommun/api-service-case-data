@@ -1,5 +1,6 @@
 package se.sundsvall.casedata.service;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -9,8 +10,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import se.sundsvall.casedata.integration.db.ErrandRepository;
 import se.sundsvall.casedata.integration.eventlog.EventlogIntegration;
+import se.sundsvall.casedata.service.partyoverview.ErrandChanged;
 
+import static java.time.temporal.ChronoUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -49,9 +53,11 @@ class StatusServiceTest {
 
 		// Assert
 		assertThat(errand.getStatuses()).isNotEmpty().hasSize(2);
+		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verify(applicationEventPublisherMock).publishEvent(errand);
+		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
 		verify(eventlogIntegrationMock).sendEventlogEvent(MUNICIPALITY_ID, errand, newStatus);
 
 		verifyNoMoreInteractions(errandRepositoryMock, applicationEventPublisherMock, eventlogIntegrationMock);

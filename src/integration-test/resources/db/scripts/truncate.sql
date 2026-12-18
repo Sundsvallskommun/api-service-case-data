@@ -30,6 +30,7 @@ truncate table message_recipients;
 truncate table note;
 truncate table note_extra_parameters;
 truncate table notification;
+truncate table party_overview_outbox;
 truncate table related_errand;
 truncate table stakeholder;
 truncate table stakeholder_addresses;

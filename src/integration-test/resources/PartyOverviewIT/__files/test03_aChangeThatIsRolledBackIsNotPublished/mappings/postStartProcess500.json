@@ -1,0 +1,16 @@
+{
+	"request": {
+		"method": "POST",
+		"urlPath": "/landandexploitation/2281/SBK_MEX/process/start/3"
+	},
+	"response": {
+		"headers": {
+			"Content-Type": "application/problem+json"
+		},
+		"jsonBody": {
+			"title": "Internal Server Error",
+			"status": 500
+		},
+		"status": 500
+	}
+}

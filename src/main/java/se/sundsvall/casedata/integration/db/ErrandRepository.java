@@ -11,6 +11,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import se.sundsvall.casedata.integration.db.model.ErrandEntity;
 
 @JaversSpringDataAuditable
@@ -37,5 +39,16 @@ public interface ErrandRepository extends JpaRepository<ErrandEntity, Long>, Jpa
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	List<ErrandEntity> findAllBySuspendedToBefore(OffsetDateTime now);
+
+	/**
+	 * Takes a shared lock on the row of the errand, which MariaDB writes as {@code lock in share mode}. Reads nothing but
+	 * the id, so that no other row is locked along with it.
+	 *
+	 * @param  id the id of the errand
+	 * @return    the id, or empty if the errand does not exist
+	 */
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select e.id from ErrandEntity e where e.id = :id")
+	Optional<Long> lockSharedById(@Param("id") Long id);
 
 }
