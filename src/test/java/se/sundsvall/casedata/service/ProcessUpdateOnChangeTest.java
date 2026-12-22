@@ -63,6 +63,10 @@ class ProcessUpdateOnChangeTest {
 	@MockitoBean
 	private ParkingPermitIntegration parkingPermitIntegrationMock;
 
+	// Looks up the user of the request, who may be left on the thread by another test
+	@MockitoBean
+	private EmployeeService employeeServiceMock;
+
 	@BeforeEach
 	void setUp() {
 		stakeholderService.replaceOnErrand(ERRAND_ID, MUNICIPALITY_ID, NAMESPACE, List.of(stakeholder()));
