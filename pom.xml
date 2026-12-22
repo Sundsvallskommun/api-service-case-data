@@ -18,6 +18,7 @@
 		<generated-sources-java-path>src/main/java</generated-sources-java-path>
 		<javers.version>7.14.0</javers.version>
 		<spring-filter.version>4.1.1</spring-filter.version>
+		<zenwave-sdk.version>2.10.0</zenwave-sdk.version>
 	</properties>
 	<dependencies>
 		<!-- Dept44-->
@@ -41,6 +42,10 @@
 		<dependency>
 			<groupId>se.sundsvall.dept44</groupId>
 			<artifactId>dept44-starter-feign</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>se.sundsvall.dept44</groupId>
+			<artifactId>dept44-starter-rabbitmq</artifactId>
 		</dependency>
 		<!-- Database-->
 		<dependency>
@@ -67,6 +72,11 @@
 		<dependency>
 			<groupId>se.sundsvall.dept44</groupId>
 			<artifactId>dept44-starter-jpa-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-rabbitmq</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
@@ -374,6 +384,43 @@
 								<useBeanValidation>false</useBeanValidation>
 								<useSwaggerAnnotations>false</useSwaggerAnnotations>
 								<interfaceOnly>true</interfaceOnly>
+							</configOptions>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>io.zenwave360.sdk</groupId>
+				<artifactId>zenwave-sdk-maven-plugin</artifactId>
+				<version>${zenwave-sdk.version}</version>
+				<dependencies>
+					<dependency>
+						<groupId>io.zenwave360.sdk.plugins</groupId>
+						<artifactId>asyncapi-jsonschema2pojo</artifactId>
+						<version>${zenwave-sdk.version}</version>
+					</dependency>
+				</dependencies>
+				<executions>
+					<!-- The message contract of party-overview, copied from it and generated with the options in its README -->
+					<execution>
+						<id>party-overview-messages</id>
+						<goals>
+							<goal>generate</goal>
+						</goals>
+						<phase>generate-sources</phase>
+						<configuration>
+							<generatorName>jsonschema2pojo</generatorName>
+							<inputSpec>${project.basedir}/src/main/resources/contract/party-overview-messages.yaml</inputSpec>
+							<configOptions>
+								<modelPackage>generated.se.sundsvall.partyoverview</modelPackage>
+								<jsonschema2pojo.includeAdditionalProperties>false</jsonschema2pojo.includeAdditionalProperties>
+								<jsonschema2pojo.includeToString>false</jsonschema2pojo.includeToString>
+								<jsonschema2pojo.initializeCollections>false</jsonschema2pojo.initializeCollections>
+								<jsonschema2pojo.includeJsr303Annotations>true</jsonschema2pojo.includeJsr303Annotations>
+								<jsonschema2pojo.useJakartaValidation>true</jsonschema2pojo.useJakartaValidation>
+								<jsonschema2pojo.formatTypeMapping>int64=java.lang.Long</jsonschema2pojo.formatTypeMapping>
+								<jsonschema2pojo.dateTimeType>java.time.OffsetDateTime</jsonschema2pojo.dateTimeType>
+								<jsonschema2pojo.dateType>java.time.LocalDate</jsonschema2pojo.dateType>
 							</configOptions>
 						</configuration>
 					</execution>

@@ -21,10 +21,13 @@ import se.sundsvall.casedata.integration.db.ErrandRepository;
 import se.sundsvall.casedata.integration.db.model.ErrandEntity;
 import se.sundsvall.casedata.integration.eventlog.EventlogIntegration;
 import se.sundsvall.casedata.integration.relation.RelationClient;
+import se.sundsvall.casedata.service.partyoverview.ErrandChanged;
 import se.sundsvall.casedata.service.util.mappers.EntityMapper;
 import se.sundsvall.casedata.service.util.mappers.PatchMapper;
 import se.sundsvall.dept44.problem.Problem;
 
+import static java.time.OffsetDateTime.now;
+import static java.time.ZoneId.systemDefault;
 import static java.util.Collections.emptyList;
 import static java.util.Objects.isNull;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
@@ -121,6 +124,7 @@ public class ErrandService {
 		}
 		// Will not start a process if it's not a parking permit or mex errand
 		startProcess(resultErrand);
+		applicationEventPublisher.publishEvent(ErrandChanged.created(resultErrand));
 
 		return toErrand(resultErrand);
 	}
@@ -130,6 +134,11 @@ public class ErrandService {
 		final var updatedErrand = errandRepository.saveAndFlush(PatchMapper.patchErrand(oldErrand, patchErrand));
 
 		applicationEventPublisher.publishEvent(updatedErrand);
+		// Sets updated, so that the version and sourceModified change also when the patch changes nothing on the errand
+		// itself. After the flush, so that it goes into the UPDATE that NotificationListener causes at commit, when it sets
+		// updated on the errand of the notification created below
+		updatedErrand.setUpdated(now(systemDefault()));
+		applicationEventPublisher.publishEvent(ErrandChanged.updated(updatedErrand));
 
 		if (patchErrand.getStatus() != null && updatedErrand.getExternalCaseId() != null) {
 			eventlogIntegration.sendEventlogEvent(municipalityId, updatedErrand, patchErrand.getStatus());
@@ -156,6 +165,7 @@ public class ErrandService {
 		attachmentRepository.deleteAll(attachmentRepository.findAllByErrandIdAndMunicipalityIdAndNamespace(errandId, municipalityId, namespace));
 
 		errandRepository.delete(errandEntity);
+		applicationEventPublisher.publishEvent(ErrandChanged.deleted(errandEntity));
 	}
 
 	private ErrandEntity findErrandEntity(final Long errandId, final String municipalityId, final String namespace) {

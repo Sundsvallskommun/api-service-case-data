@@ -10,9 +10,12 @@ import se.sundsvall.casedata.integration.db.ErrandRepository;
 import se.sundsvall.casedata.integration.db.StakeholderRepository;
 import se.sundsvall.casedata.integration.db.model.ErrandEntity;
 import se.sundsvall.casedata.integration.db.model.StakeholderEntity;
+import se.sundsvall.casedata.service.partyoverview.ErrandChanged;
 import se.sundsvall.casedata.service.util.mappers.EntityMapper;
 import se.sundsvall.dept44.problem.Problem;
 
+import static java.time.OffsetDateTime.now;
+import static java.time.ZoneId.systemDefault;
 import static java.util.Collections.emptyList;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 import static se.sundsvall.casedata.service.util.Constants.ERRAND_ENTITY_NOT_FOUND;
@@ -84,6 +87,10 @@ public class StakeholderService {
 
 		patchStakeholder(entity, stakeholder);
 		stakeholderRepository.save(entity);
+		// StakeholderListener sets updated on the errand during the flush, too late for the errand to be saved. Set here, so
+		// that its version and sourceModified change as well
+		errand.setUpdated(now(systemDefault()));
+		publishChange(errand);
 	}
 
 	public void replaceOnErrand(final Long errandId, final Long id, final String municipalityId, final String namespace, final Stakeholder stakeholder) {
@@ -97,6 +104,10 @@ public class StakeholderService {
 
 		putStakeholder(entity, stakeholder);
 		stakeholderRepository.save(entity);
+		// StakeholderListener sets updated on the errand during the flush, too late for the errand to be saved. Set here, so
+		// that its version and sourceModified change as well
+		errand.setUpdated(now(systemDefault()));
+		publishChange(errand);
 	}
 
 	public void delete(final Long errandId, final String municipalityId, final String namespace, final Long stakeholderId) {
@@ -108,6 +119,7 @@ public class StakeholderService {
 			.findFirst().orElseThrow(() -> Problem.valueOf(NOT_FOUND, STAKEHOLDER_WITH_ID_X_WAS_NOT_FOUND_ON_ERRAND_WITH_ID_X.formatted(stakeholderId, errandId)));
 
 		errand.getStakeholders().remove(stakeholderToRemove);
+		publishChange(errand);
 		errandRepository.saveAndFlush(errand);
 		applicationEventPublisher.publishEvent(errand);
 	}
@@ -118,6 +130,7 @@ public class StakeholderService {
 
 		stakeholderEntity.setErrand(oldErrand);
 		oldErrand.getStakeholders().add(stakeholderEntity);
+		publishChange(oldErrand);
 		final var updatedErrand = errandRepository.saveAndFlush(oldErrand);
 		applicationEventPublisher.publishEvent(updatedErrand);
 
@@ -136,8 +149,16 @@ public class StakeholderService {
 				oldErrand.getStakeholders().add(stakeholder);
 			});
 
+		publishChange(oldErrand);
 		final var updatedErrand = errandRepository.saveAndFlush(oldErrand);
 		applicationEventPublisher.publishEvent(updatedErrand);
+	}
+
+	/**
+	 * Tells party-overview that the parties of the errand have changed.
+	 */
+	private void publishChange(final ErrandEntity errand) {
+		applicationEventPublisher.publishEvent(ErrandChanged.updated(errand));
 	}
 
 	private ErrandEntity findErrandEntity(final Long errandId, final String municipalityId, final String namespace, boolean locking) {
