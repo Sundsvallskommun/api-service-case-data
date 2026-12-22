@@ -48,7 +48,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class PartyOverviewRelayTest {
+class PartyOverviewOutboxPublisherTest {
 
 	private static final OffsetDateTime CREATED = OffsetDateTime.parse("2026-11-18T08:00:00+01:00");
 	private static final OffsetDateTime UPDATED = OffsetDateTime.parse("2026-11-20T10:15:00+01:00");
@@ -75,16 +75,16 @@ class PartyOverviewRelayTest {
 	@Captor
 	private ArgumentCaptor<TransactionDefinition> transactionCaptor;
 
-	private PartyOverviewRelay relay;
+	private PartyOverviewOutboxPublisher outboxPublisher;
 
 	@BeforeEach
 	void setUp() {
-		relay = relay(true, 500, Duration.ofMinutes(4));
+		outboxPublisher = outboxPublisher(500, Duration.ofMinutes(4));
 	}
 
-	private PartyOverviewRelay relay(final boolean enabled, final int batchSize, final Duration maximumRunTime) {
-		final var properties = new PartyOverviewProperties(Set.of(OPTED_IN), new PartyOverviewProperties.Relay(enabled, batchSize, maximumRunTime, Duration.ofMinutes(15)));
-		return new PartyOverviewRelay(outboxRepositoryMock, errandRepositoryMock, caseTypeRepositoryMock, publisherMock, properties, transactionManagerMock, "0 */1 * * * *");
+	private PartyOverviewOutboxPublisher outboxPublisher(final int batchSize, final Duration maximumRunTime) {
+		final var properties = new PartyOverviewProperties(Set.of(OPTED_IN), new PartyOverviewProperties.OutboxPublisher(batchSize, maximumRunTime, Duration.ofMinutes(15)));
+		return new PartyOverviewOutboxPublisher(outboxRepositoryMock, errandRepositoryMock, caseTypeRepositoryMock, publisherMock, properties, transactionManagerMock, "0 */1 * * * *");
 	}
 
 	@Test
@@ -98,7 +98,7 @@ class PartyOverviewRelayTest {
 		when(caseTypeRepositoryMock.findByMunicipalityIdAndNamespaceAndType("2281", OPTED_IN, "LEASE_REQUEST"))
 			.thenReturn(Optional.of(CaseTypeEntity.builder().withDisplayName("Markupplåtelse").build()));
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		final var inOrder = inOrder(transactionManagerMock, errandRepositoryMock, outboxRepositoryMock, publisherMock);
 		inOrder.verify(transactionManagerMock).getTransaction(transactionCaptor.capture());
@@ -140,7 +140,7 @@ class PartyOverviewRelayTest {
 		errand.setConfidential(true);
 		mockOneErrand(rows, Optional.of(errand));
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(publisherMock).publish(messageCaptor.capture());
 		final var message = (ObjectMessage) messageCaptor.getValue().getPayload();
@@ -158,7 +158,7 @@ class PartyOverviewRelayTest {
 		final var rows = List.of(row(1L, "123", null));
 		mockOneErrand(rows, Optional.of(errand("SBK_PARKING_PERMIT")));
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(publisherMock).publish(messageCaptor.capture());
 		assertThat(((ObjectMessage) messageCaptor.getValue().getPayload()).getOperation()).isEqualTo(DELETE);
@@ -171,7 +171,7 @@ class PartyOverviewRelayTest {
 		final var rows = List.of(row(1L, "123", null, "UPDATED"), row(2L, "123", 8L, "DELETED"));
 		mockOneErrand(rows, Optional.empty());
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(publisherMock).publish(messageCaptor.capture());
 		final var outgoing = messageCaptor.getValue();
@@ -191,7 +191,7 @@ class PartyOverviewRelayTest {
 		final var rows = List.of(row(1L, "123", null));
 		mockOneErrand(rows, Optional.empty());
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(outboxRepositoryMock).deleteAllByIdInBatch(List.of(1L));
 		verifyNoInteractions(publisherMock);
@@ -203,7 +203,7 @@ class PartyOverviewRelayTest {
 		when(outboxRepositoryMock.findByObjectTypeAndIdGreaterThanOrderByIdAsc("ERRAND", 0L, Limit.of(500))).thenReturn(waiting(row(1L, "123", null)));
 		when(outboxRepositoryMock.findByObjectTypeAndObjectIdOrderByIdAsc("ERRAND", "123")).thenReturn(List.of());
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(errandRepositoryMock).lockSharedById(123L);
 		verify(errandRepositoryMock, never()).findById(any());
@@ -219,16 +219,16 @@ class PartyOverviewRelayTest {
 		when(outboxRepositoryMock.findByObjectTypeAndObjectIdOrderByIdAsc("ERRAND", "123")).thenReturn(List.of(row(1L, "123", null)));
 		when(errandRepositoryMock.findById(123L)).thenReturn(Optional.of(errand(OPTED_IN)));
 		doThrow(new AmqpConnectException(new ConnectException("Connection refused"))).when(publisherMock).publish(any());
-		assertThat(relay.isPaused()).isFalse();
+		assertThat(outboxPublisher.isPaused()).isFalse();
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(publisherMock).publish(any());
 		verify(transactionManagerMock).rollback(status);
 		verify(outboxRepositoryMock, never()).deleteAllByIdInBatch(any());
 		verify(outboxRepositoryMock, never()).findByObjectTypeAndObjectIdOrderByIdAsc("ERRAND", "456");
 		verify(outboxRepositoryMock).findByObjectTypeAndIdGreaterThanOrderByIdAsc(any(), any(), any());
-		assertThat(relay.isPaused()).isTrue();
+		assertThat(outboxPublisher.isPaused()).isTrue();
 	}
 
 	@Test
@@ -244,7 +244,7 @@ class PartyOverviewRelayTest {
 		when(errandRepositoryMock.findById(123L)).thenThrow(new IllegalStateException("Broken errand"));
 		when(errandRepositoryMock.findById(456L)).thenReturn(Optional.empty());
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(outboxRepositoryMock).deleteAllByIdInBatch(List.of(2L));
 		verify(outboxRepositoryMock, never()).deleteAllByIdInBatch(List.of(1L));
@@ -252,7 +252,7 @@ class PartyOverviewRelayTest {
 		verify(outboxRepositoryMock, times(3)).findByObjectTypeAndIdGreaterThanOrderByIdAsc(any(), any(), any());
 		verify(outboxRepositoryMock).findByObjectTypeAndIdGreaterThanOrderByIdAsc("ERRAND", 3L, Limit.of(500));
 		verify(outboxRepositoryMock, times(1)).findByObjectTypeAndObjectIdOrderByIdAsc("ERRAND", "123");
-		assertThat(relay.isPaused()).isFalse();
+		assertThat(outboxPublisher.isPaused()).isFalse();
 	}
 
 	@Test
@@ -267,7 +267,7 @@ class PartyOverviewRelayTest {
 		when(errandRepositoryMock.findById(123L)).thenThrow(new IllegalStateException("Broken errand"));
 		when(errandRepositoryMock.findById(456L)).thenReturn(Optional.empty());
 
-		relay(true, 2, Duration.ofMinutes(4)).relay();
+		outboxPublisher(2, Duration.ofMinutes(4)).publishWaiting();
 
 		verify(outboxRepositoryMock).deleteAllByIdInBatch(List.of(3L));
 		verify(outboxRepositoryMock, never()).deleteAllByIdInBatch(List.of(1L, 2L));
@@ -281,7 +281,7 @@ class PartyOverviewRelayTest {
 		errand.setCaseType(null);
 		mockOneErrand(rows, Optional.of(errand));
 
-		relay.relay();
+		outboxPublisher.publishWaiting();
 
 		verify(publisherMock).publish(messageCaptor.capture());
 		final var message = (ObjectMessage) messageCaptor.getValue().getPayload();
@@ -291,15 +291,8 @@ class PartyOverviewRelayTest {
 	}
 
 	@Test
-	void doesNothingWhenTurnedOff() {
-		relay(false, 500, Duration.ofMinutes(4)).relay();
-
-		verifyNoInteractions(outboxRepositoryMock, errandRepositoryMock, publisherMock, transactionManagerMock);
-	}
-
-	@Test
 	void stopsAtTheMaximumRunTime() {
-		relay(true, 500, Duration.ZERO).relay();
+		outboxPublisher(500, Duration.ZERO).publishWaiting();
 
 		verifyNoInteractions(outboxRepositoryMock, errandRepositoryMock, publisherMock, transactionManagerMock);
 	}
@@ -308,7 +301,7 @@ class PartyOverviewRelayTest {
 	void stopsWhenItsThreadIsInterrupted() {
 		Thread.currentThread().interrupt();
 		try {
-			relay.relay();
+			outboxPublisher.publishWaiting();
 		} finally {
 			// Clears the flag, so that it does not reach the next test
 			assertThat(Thread.interrupted()).isTrue();

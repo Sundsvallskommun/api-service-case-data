@@ -27,7 +27,7 @@ class PartyOverviewOutboxHealthIndicatorTest {
 
 	@BeforeEach
 	void setUp() {
-		final var properties = new PartyOverviewProperties(Set.of("SBK_MEX"), new PartyOverviewProperties.Relay(true, 500, Duration.ofMinutes(4), Duration.ofMinutes(15)));
+		final var properties = new PartyOverviewProperties(Set.of("SBK_MEX"), new PartyOverviewProperties.OutboxPublisher(500, Duration.ofMinutes(4), Duration.ofMinutes(15)));
 		healthIndicator = new PartyOverviewOutboxHealthIndicator(outboxRepositoryMock, properties);
 	}
 

@@ -217,9 +217,10 @@ Configuration is crucial for the application to run successfully. Ensure all nec
 ### Publishing to party-overview
 
 A change to an errand in a namespace listed in `integration.party-overview.namespaces` writes a row to
-`party_overview_outbox` in the same transaction. A deletion writes a row in every namespace. The relay publishes the
-rows on `api-fabriken.crm-object` right after each commit and once a minute, on a thread of its own, so that a long run
-holds back none of the other scheduled jobs. Both runs take the same ShedLock lock, so only one publishes at a time.
+`party_overview_outbox` in the same transaction. A deletion writes a row in every namespace. The outbox publisher
+publishes the rows on `api-fabriken.crm-object` right after each commit and once a minute, on a thread of its own, so
+that a long run holds back none of the other scheduled jobs. Both runs take the same ShedLock lock, so only one
+publishes at a time.
 
 ```yaml
 dept44:
@@ -236,21 +237,21 @@ integration:
   party-overview:
     namespaces:
       - SBK_MEX
-    relay:
+    outbox-publisher:
       enabled: true             # false pauses publishing. The rows are still written and are published in order when it is true again
       batch-size: 500
-      maximum-run-time: PT4M    # below shedlock-lock-at-most-for of the relay
+      maximum-run-time: PT4M    # below shedlock-lock-at-most-for of the outbox publisher
       unhealthy-after: PT15M
 scheduler:
-  party-overview-relay:
+  party-overview-outbox-publisher:
     cron: 0 */1 * * * *
     shedlock-lock-at-most-for: PT5M
 ```
 
 - The health indicator `partyOverviewOutbox` turns `DOWN` when the oldest row in the outbox is older than
   `unhealthy-after`.
-- With `dept44.rabbitmq.enabled: false` the service still writes the rows, but there is no relay to publish them, and
-  the health indicator turns `DOWN` once the oldest row is older than `unhealthy-after`.
+- With `dept44.rabbitmq.enabled: false` the service still writes the rows, but there is no outbox publisher, and the
+  health indicator turns `DOWN` once the oldest row is older than `unhealthy-after`.
 - The build generates the message classes from `src/main/resources/contract/party-overview-messages.yaml`, a copy of
   party-overview's contract. Copy the file again when party-overview changes it.
 

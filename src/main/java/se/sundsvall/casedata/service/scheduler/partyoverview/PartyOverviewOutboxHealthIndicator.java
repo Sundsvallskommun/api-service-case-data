@@ -12,7 +12,8 @@ import static java.time.ZoneId.systemDefault;
 
 /**
  * DOWN when the oldest row waiting in the party-overview outbox is older than
- * {@code integration.party-overview.relay.unhealthy-after}. Shows that publishing has stopped, for example because the
+ * {@code integration.party-overview.outbox-publisher.unhealthy-after}. Shows that publishing has stopped, for example
+ * because the
  * broker returns the messages, the relay is turned off or RabbitMQ is turned off. The rows are written in all three
  * cases, so the indicator is there whether RabbitMQ is on or not.
  */
@@ -29,7 +30,7 @@ public class PartyOverviewOutboxHealthIndicator implements HealthIndicator {
 
 	@Override
 	public Health health() {
-		final var unhealthyAfter = properties.relay().unhealthyAfter();
+		final var unhealthyAfter = properties.outboxPublisher().unhealthyAfter();
 
 		return outboxRepository.findFirstByOrderByIdAsc()
 			.map(PartyOverviewOutboxEntity::getCreated)

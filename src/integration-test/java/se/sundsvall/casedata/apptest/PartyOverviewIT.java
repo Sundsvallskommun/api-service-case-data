@@ -51,7 +51,7 @@ import se.sundsvall.casedata.integration.db.PartyOverviewOutboxRepository;
 import se.sundsvall.casedata.integration.db.model.PartyOverviewOutboxEntity;
 import se.sundsvall.casedata.integration.db.model.enums.StakeholderType;
 import se.sundsvall.casedata.service.StakeholderService;
-import se.sundsvall.casedata.service.scheduler.partyoverview.PartyOverviewRelay;
+import se.sundsvall.casedata.service.scheduler.partyoverview.PartyOverviewOutboxPublisher;
 import se.sundsvall.dept44.test.AbstractAppTest;
 import se.sundsvall.dept44.test.annotation.wiremock.WireMockAppTestSuite;
 import tools.jackson.databind.json.JsonMapper;
@@ -93,7 +93,7 @@ class PartyOverviewIT extends AbstractAppTest {
 	private static final String QUEUE = "api-fabriken.party-overview.crm-object";
 	private static final String USER = "api-fabriken-case-data";
 	private static final String PASSWORD = "the-password";
-	private static final String LOCK_NAME = "party_overview_relay";
+	private static final String LOCK_NAME = "party_overview_outbox_publisher";
 	private static final String SENT_BY = "type=adAccount; ann01and";
 	private static final long WAIT_SECONDS = 30;
 	private static final long QUIET_MILLIS = 3000;
@@ -132,7 +132,7 @@ class PartyOverviewIT extends AbstractAppTest {
 	private PartyOverviewOutboxRepository outboxRepository;
 
 	@Autowired
-	private PartyOverviewRelay relay;
+	private PartyOverviewOutboxPublisher outboxPublisher;
 
 	@Autowired
 	private StakeholderService stakeholderService;
@@ -151,7 +151,7 @@ class PartyOverviewIT extends AbstractAppTest {
 		registry.add("spring.rabbitmq.port", BROKER::getAmqpPort);
 		registry.add("spring.rabbitmq.username", () -> USER);
 		registry.add("spring.rabbitmq.password", () -> PASSWORD);
-		registry.add("scheduler.party-overview-relay.cron", () -> "0 0 0 1 1 *");
+		registry.add("scheduler.party-overview-outbox-publisher.cron", () -> "0 0 0 1 1 *");
 	}
 
 	private static String brokerIpv4Address() {
@@ -414,7 +414,7 @@ class PartyOverviewIT extends AbstractAppTest {
 				.withExpectedResponseStatus(NO_CONTENT)
 				.sendRequest();
 
-			await().atMost(WAIT_SECONDS, SECONDS).until(relay::isPaused);
+			await().atMost(WAIT_SECONDS, SECONDS).until(outboxPublisher::isPaused);
 			assertThat(outboxRepository.count()).isOne();
 		} finally {
 			declareTopology();
@@ -453,7 +453,7 @@ class PartyOverviewIT extends AbstractAppTest {
 	 * Runs the relay as the scheduled run does, with the lock that the runs after commit also take.
 	 */
 	private void runRelayWithTheLock() {
-		new DefaultLockingTaskExecutor(lockProvider).executeWithLock((Runnable) relay::relay, new LockConfiguration(Instant.now(), LOCK_NAME, Duration.ofMinutes(5), Duration.ZERO));
+		new DefaultLockingTaskExecutor(lockProvider).executeWithLock((Runnable) outboxPublisher::publishWaiting, new LockConfiguration(Instant.now(), LOCK_NAME, Duration.ofMinutes(5), Duration.ZERO));
 	}
 
 	private static Message receive() {

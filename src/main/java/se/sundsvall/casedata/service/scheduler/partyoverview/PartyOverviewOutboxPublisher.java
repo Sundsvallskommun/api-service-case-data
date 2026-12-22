@@ -44,7 +44,8 @@ import static se.sundsvall.casedata.service.util.mappers.PartyOverviewMapper.toU
 import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;
 
 /**
- * Publishes the errands in the party-overview outbox on the exchange {@code api-fabriken.crm-object}.
+ * Publishes the errands in the party-overview outbox on the exchange {@code api-fabriken.crm-object}. It is
+ * the relay of the outbox pattern, and {@code PartyOverviewOutboxWriter} writes the rows it publishes.
  * <p>
  * A run picks the errands from the oldest rows, in the order they were written, and publishes one message per errand
  * with the activities of all its rows. Each errand is published in a transaction of its own with READ COMMITTED, whose
@@ -64,13 +65,19 @@ import static se.sundsvall.dept44.util.LogUtils.sanitizeForLogging;
  */
 @Component
 @ConditionalOnProperty(name = "dept44.rabbitmq.enabled", havingValue = "true")
-public class PartyOverviewRelay {
+public class PartyOverviewOutboxPublisher {
 
-	static final String EXCHANGE = "api-fabriken.crm-object";
-	static final String SOURCE = "CASE_DATA";
-	static final String SPEC_VERSION = "1.0";
+	private static final String EXCHANGE = "api-fabriken.crm-object";
+	private static final String SOURCE = "CASE_DATA";
+	private static final String SPEC_VERSION = "1.0";
+	private static final String HEADER_SPECVERSION = "cloudEvents:specversion";
+	private static final String HEADER_ID = "cloudEvents:id";
+	private static final String HEADER_SOURCE = "cloudEvents:source";
+	private static final String HEADER_TYPE = "cloudEvents:type";
+	private static final String HEADER_SUBJECT = "cloudEvents:subject";
+	private static final String HEADER_TIME = "cloudEvents:time";
 
-	private static final Logger LOG = LoggerFactory.getLogger(PartyOverviewRelay.class);
+	private static final Logger LOG = LoggerFactory.getLogger(PartyOverviewOutboxPublisher.class);
 
 	private final PartyOverviewOutboxRepository outboxRepository;
 	private final ErrandRepository errandRepository;
@@ -82,14 +89,14 @@ public class PartyOverviewRelay {
 
 	private volatile Instant pausedUntil = Instant.MIN;
 
-	public PartyOverviewRelay(
+	public PartyOverviewOutboxPublisher(
 		final PartyOverviewOutboxRepository outboxRepository,
 		final ErrandRepository errandRepository,
 		final CaseTypeRepository caseTypeRepository,
 		final Dept44RabbitPublisher publisher,
 		final PartyOverviewProperties properties,
 		final PlatformTransactionManager transactionManager,
-		@Value("${scheduler.party-overview-relay.cron}") final String cron) {
+		@Value("${scheduler.party-overview-outbox-publisher.cron}") final String cron) {
 
 		this.outboxRepository = outboxRepository;
 		this.errandRepository = errandRepository;
@@ -103,23 +110,19 @@ public class PartyOverviewRelay {
 
 	/**
 	 * Publishes what is waiting in the outbox, until it is empty, the run has gone on for the maximum run time or its
-	 * thread is interrupted. Does nothing when the relay is turned off. Called with the lock held.
+	 * thread is interrupted. Called with the lock held.
 	 * <p>
 	 * Each batch is read after the last row of the one before, so that errands that failed hold back only their own later
 	 * rows, however many of the oldest rows they have.
 	 */
-	public void relay() {
-		if (!properties.relay().enabled()) {
-			return;
-		}
-
-		final var deadline = Instant.now().plus(properties.relay().maximumRunTime());
+	public void publishWaiting() {
+		final var deadline = Instant.now().plus(properties.outboxPublisher().maximumRunTime());
 		final Set<String> failed = new HashSet<>();
 		var lastRowId = 0L;
 
 		while (isRunning(deadline)) {
 			// Read outside the transactions, so that every errand is locked as the first statement of its own
-			final var rows = outboxRepository.findByObjectTypeAndIdGreaterThanOrderByIdAsc(ERRAND.value(), lastRowId, Limit.of(properties.relay().batchSize()));
+			final var rows = outboxRepository.findByObjectTypeAndIdGreaterThanOrderByIdAsc(ERRAND.value(), lastRowId, Limit.of(properties.outboxPublisher().batchSize()));
 			if (rows.isEmpty()) {
 				return;
 			}
@@ -132,7 +135,7 @@ public class PartyOverviewRelay {
 				.toList();
 
 			for (final var errandId : errandIds) {
-				if (!isRunning(deadline) || !relayErrandOrFail(errandId, failed)) {
+				if (!isRunning(deadline) || !publishErrandOrFail(errandId, failed)) {
 					return;
 				}
 			}
@@ -158,9 +161,9 @@ public class PartyOverviewRelay {
 	/**
 	 * Publishes one errand. Returns false when the run is to end.
 	 */
-	private boolean relayErrandOrFail(final String errandId, final Set<String> failed) {
+	private boolean publishErrandOrFail(final String errandId, final Set<String> failed) {
 		try {
-			transactionTemplate.executeWithoutResult(_ -> relayErrand(errandId));
+			transactionTemplate.executeWithoutResult(_ -> publishErrand(errandId));
 			return true;
 		} catch (final AmqpException e) {
 			pause();
@@ -173,7 +176,7 @@ public class PartyOverviewRelay {
 		}
 	}
 
-	private void relayErrand(final String errandId) {
+	private void publishErrand(final String errandId) {
 		final var id = Long.valueOf(errandId);
 		errandRepository.lockSharedById(id);
 
@@ -227,14 +230,14 @@ public class PartyOverviewRelay {
 		var outgoing = OutgoingMessage.to(EXCHANGE, routingKey)
 			.withPayload(message)
 			.withMessageId(messageId)
-			.withHeader("cloudEvents:specversion", SPEC_VERSION)
-			.withHeader("cloudEvents:id", messageId)
-			.withHeader("cloudEvents:source", SOURCE)
-			.withHeader("cloudEvents:type", routingKey)
-			.withHeader("cloudEvents:subject", message.getObjectId());
+			.withHeader(HEADER_SPECVERSION, SPEC_VERSION)
+			.withHeader(HEADER_ID, messageId)
+			.withHeader(HEADER_SOURCE, SOURCE)
+			.withHeader(HEADER_TYPE, routingKey)
+			.withHeader(HEADER_SUBJECT, message.getObjectId());
 
 		if (message.getSourceModified() != null) {
-			outgoing = outgoing.withHeader("cloudEvents:time", ISO_OFFSET_DATE_TIME.format(message.getSourceModified()));
+			outgoing = outgoing.withHeader(HEADER_TIME, ISO_OFFSET_DATE_TIME.format(message.getSourceModified()));
 		}
 
 		publisher.publish(outgoing);

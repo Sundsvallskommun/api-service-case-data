@@ -43,7 +43,7 @@ class PartyOverviewOutboxWriterTest {
 
 	@BeforeEach
 	void setUp() {
-		final var properties = new PartyOverviewProperties(Set.of(OPTED_IN), new PartyOverviewProperties.Relay(true, 500, null, null));
+		final var properties = new PartyOverviewProperties(Set.of(OPTED_IN), new PartyOverviewProperties.OutboxPublisher(500, null, null));
 		writer = new PartyOverviewOutboxWriter(outboxRepositoryMock, properties);
 		TransactionSynchronizationManager.initSynchronization();
 	}

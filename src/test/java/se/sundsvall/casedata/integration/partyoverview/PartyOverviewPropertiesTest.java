@@ -16,15 +16,9 @@ class PartyOverviewPropertiesTest {
 		final var properties = bind(Map.of("integration.party-overview.namespaces[0]", "SBK_MEX"));
 
 		assertThat(properties.namespaces()).containsExactly("SBK_MEX");
-		assertThat(properties.relay().enabled()).isTrue();
-		assertThat(properties.relay().batchSize()).isEqualTo(500);
-		assertThat(properties.relay().maximumRunTime()).isEqualTo(Duration.ofMinutes(4));
-		assertThat(properties.relay().unhealthyAfter()).isEqualTo(Duration.ofMinutes(15));
-	}
-
-	@Test
-	void relayTurnedOff() {
-		assertThat(bind(Map.of("integration.party-overview.relay.enabled", "false")).relay().enabled()).isFalse();
+		assertThat(properties.outboxPublisher().batchSize()).isEqualTo(500);
+		assertThat(properties.outboxPublisher().maximumRunTime()).isEqualTo(Duration.ofMinutes(4));
+		assertThat(properties.outboxPublisher().unhealthyAfter()).isEqualTo(Duration.ofMinutes(15));
 	}
 
 	@Test

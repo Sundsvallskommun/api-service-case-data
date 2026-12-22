@@ -188,10 +188,10 @@ integration:
     # parking permits and paratransit (party-overview, decision 37)
     namespaces:
       - SBK_MEX
-    relay:
+    outbox-publisher:
       enabled: true          # false pauses publishing. The outbox rows are still written, and published in order once it is true again
       batch-size: 500
-      maximum-run-time: PT4M # below the relay's shedlock-lock-at-most-for
+      maximum-run-time: PT4M # below the outbox publisher's shedlock-lock-at-most-for
       unhealthy-after: PT15M # the health indicator is DOWN when the oldest row in the outbox is older
 
 #----------------------------------------
@@ -275,8 +275,8 @@ scheduler:
     cron: 0 */1 * * * *
     shedlock-lock-at-most-for: PT2M
     maximum-execution-time: PT1M
-  party-overview-relay:
+  party-overview-outbox-publisher:
     # Runs on a thread of its own, not the one the other jobs share
-    name: party_overview_relay
+    name: party_overview_outbox_publisher
     cron: 0 */1 * * * *
     shedlock-lock-at-most-for: PT5M
