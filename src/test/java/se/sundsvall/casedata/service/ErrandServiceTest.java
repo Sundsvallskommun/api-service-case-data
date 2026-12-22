@@ -26,6 +26,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import se.sundsvall.casedata.api.filter.IncomingRequestFilter;
 import se.sundsvall.casedata.api.model.Notification;
 import se.sundsvall.casedata.api.model.PatchErrand;
 import se.sundsvall.casedata.integration.db.AttachmentRepository;
@@ -92,6 +93,9 @@ class ErrandServiceTest {
 
 	@Mock
 	private RelationClient relationClientMock;
+
+	@Mock
+	private IncomingRequestFilter incomingRequestFilterMock;
 
 	@Captor
 	private ArgumentCaptor<List<Long>> idListCapture;
@@ -215,7 +219,7 @@ class ErrandServiceTest {
 		final var patch = createPatchErrand();
 		final var executingUserId = "executingUserId";
 		when(errandRepositoryMock.findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE)).thenReturn(Optional.of(errand));
-		when(errandRepositoryMock.saveAndFlush(errand)).thenReturn(updatedErrand);
+		when(errandRepositoryMock.save(errand)).thenReturn(updatedErrand);
 
 		Identifier.set(Identifier.create().withType(Type.AD_ACCOUNT).withValue(executingUserId));
 
@@ -240,7 +244,7 @@ class ErrandServiceTest {
 		});
 
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
-		verify(errandRepositoryMock).saveAndFlush(errand);
+		verify(errandRepositoryMock).save(errand);
 		verify(applicationEventPublisherMock).publishEvent(updatedErrand);
 		verify(notificationServiceMock).create(eq(MUNICIPALITY_ID), eq(NAMESPACE), notificationCaptor.capture(), same(updatedErrand));
 
@@ -314,7 +318,7 @@ class ErrandServiceTest {
 		final var executingUserId = "executingUserId";
 		entity.setCaseType("PARKING_PERMIT_RENEWAL");
 		when(errandRepositoryMock.findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(1L, MUNICIPALITY_ID, NAMESPACE)).thenReturn(Optional.of(entity));
-		when(errandRepositoryMock.saveAndFlush(entity)).thenReturn(entity);
+		when(errandRepositoryMock.save(entity)).thenReturn(entity);
 
 		Identifier.set(Identifier.create().withType(Type.AD_ACCOUNT).withValue(executingUserId));
 
@@ -323,7 +327,7 @@ class ErrandServiceTest {
 
 		// Assert
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(1L, MUNICIPALITY_ID, NAMESPACE);
-		verify(errandRepositoryMock).saveAndFlush(entity);
+		verify(errandRepositoryMock).save(entity);
 		verify(applicationEventPublisherMock).publishEvent(entity);
 		verify(notificationServiceMock).create(eq(MUNICIPALITY_ID), eq(NAMESPACE), notificationCaptor.capture(), same(entity));
 
@@ -345,7 +349,7 @@ class ErrandServiceTest {
 		patch.setStatus(status);
 		final var executingUserId = "executingUserId";
 		when(errandRepositoryMock.findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE)).thenReturn(Optional.of(errand));
-		when(errandRepositoryMock.saveAndFlush(errand)).thenReturn(updatedErrand);
+		when(errandRepositoryMock.save(errand)).thenReturn(updatedErrand);
 
 		Identifier.set(Identifier.create().withType(Type.AD_ACCOUNT).withValue(executingUserId));
 
@@ -354,7 +358,7 @@ class ErrandServiceTest {
 
 		// Assert
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
-		verify(errandRepositoryMock).saveAndFlush(errand);
+		verify(errandRepositoryMock).save(errand);
 		verify(applicationEventPublisherMock).publishEvent(updatedErrand);
 		verify(eventlogIntegrationMock).sendEventlogEvent(MUNICIPALITY_ID, updatedErrand, status);
 		verify(notificationServiceMock).create(eq(MUNICIPALITY_ID), eq(NAMESPACE), notificationCaptor.capture(), same(updatedErrand));
@@ -378,7 +382,7 @@ class ErrandServiceTest {
 		patch.setStatus(status);
 		final var executingUserId = "executingUserId";
 		when(errandRepositoryMock.findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE)).thenReturn(Optional.of(errand));
-		when(errandRepositoryMock.saveAndFlush(errand)).thenReturn(updatedErrand);
+		when(errandRepositoryMock.save(errand)).thenReturn(updatedErrand);
 
 		Identifier.set(Identifier.create().withType(Type.AD_ACCOUNT).withValue(executingUserId));
 
@@ -387,7 +391,7 @@ class ErrandServiceTest {
 
 		// Assert
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errand.getId(), MUNICIPALITY_ID, NAMESPACE);
-		verify(errandRepositoryMock).saveAndFlush(errand);
+		verify(errandRepositoryMock).save(errand);
 		verify(applicationEventPublisherMock).publishEvent(updatedErrand);
 		verify(eventlogIntegrationMock, never()).sendEventlogEvent(any(), any(), any());
 		verify(notificationServiceMock).create(eq(MUNICIPALITY_ID), eq(NAMESPACE), notificationCaptor.capture(), same(updatedErrand));

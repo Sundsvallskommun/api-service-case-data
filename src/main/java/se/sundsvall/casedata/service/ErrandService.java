@@ -13,6 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.sundsvall.casedata.api.filter.IncomingRequestFilter;
 import se.sundsvall.casedata.api.model.Errand;
 import se.sundsvall.casedata.api.model.Notification;
 import se.sundsvall.casedata.api.model.PatchErrand;
@@ -58,6 +59,7 @@ public class ErrandService {
 	private final ApplicationEventPublisher applicationEventPublisher;
 	private final EventlogIntegration eventlogIntegration;
 	private final RelationClient relationClient;
+	private final IncomingRequestFilter incomingRequestFilter;
 
 	public ErrandService(final ErrandRepository errandRepository,
 		final AttachmentRepository attachmentRepository,
@@ -65,7 +67,8 @@ public class ErrandService {
 		final NotificationService notificationService,
 		final ApplicationEventPublisher applicationEventPublisher,
 		final EventlogIntegration eventlogIntegration,
-		final RelationClient relationClient) {
+		final RelationClient relationClient,
+		final IncomingRequestFilter incomingRequestFilter) {
 		this.errandRepository = errandRepository;
 		this.attachmentRepository = attachmentRepository;
 		this.processService = processService;
@@ -73,11 +76,13 @@ public class ErrandService {
 		this.applicationEventPublisher = applicationEventPublisher;
 		this.eventlogIntegration = eventlogIntegration;
 		this.relationClient = relationClient;
+		this.incomingRequestFilter = incomingRequestFilter;
 	}
 
-	private String determineSubType(final ErrandEntity updatedErrand) {
+	// From the client of the request, since updatedByClient on the errand is not set until the errand is flushed
+	private String determineSubType() {
 		var subtype = ERRAND;
-		if (CAMUNDA_USERS.contains(Optional.ofNullable(updatedErrand.getUpdatedByClient()).orElse(""))) {
+		if (CAMUNDA_USERS.contains(Optional.ofNullable(incomingRequestFilter.getSubscriber()).orElse(""))) {
 			subtype = SYSTEM;
 		}
 		return subtype.toString();
@@ -127,7 +132,9 @@ public class ErrandService {
 
 	public void update(final Long errandId, final String municipalityId, final String namespace, final PatchErrand patchErrand) {
 		final var oldErrand = findErrandEntity(errandId, municipalityId, namespace);
-		final var updatedErrand = errandRepository.saveAndFlush(PatchMapper.patchErrand(oldErrand, patchErrand));
+		// Not flushed here, so that the patch and the change that NotificationListener makes to the errand become one update
+		// at commit, with one new version
+		final var updatedErrand = errandRepository.save(PatchMapper.patchErrand(oldErrand, patchErrand));
 
 		applicationEventPublisher.publishEvent(updatedErrand);
 
@@ -141,7 +148,7 @@ public class ErrandService {
 			.withDescription(NOTIFICATION_ERRAND_UPDATED)
 			.withErrandId(updatedErrand.getId())
 			.withType(UPDATE.toString())
-			.withSubType(determineSubType(updatedErrand))
+			.withSubType(determineSubType())
 			.withOwnerId(toOwnerId(updatedErrand))
 			.build(), updatedErrand);
 	}
