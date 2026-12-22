@@ -135,7 +135,8 @@ public class ErrandService {
 
 		applicationEventPublisher.publishEvent(updatedErrand);
 		// Sets updated, so that the version and sourceModified change also when the patch changes nothing on the errand
-		// itself. After the flush, so that it goes into the same update as the notification's when the transaction commits
+		// itself. After the flush, so that it goes into the UPDATE that NotificationListener causes at commit, when it sets
+		// updated on the errand of the notification created below
 		updatedErrand.setUpdated(now(systemDefault()));
 		applicationEventPublisher.publishEvent(ErrandChanged.updated(updatedErrand));
 

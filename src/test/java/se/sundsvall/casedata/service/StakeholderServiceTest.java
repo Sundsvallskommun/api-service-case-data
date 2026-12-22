@@ -277,7 +277,6 @@ class StakeholderServiceTest {
 
 		verify(applicationEventPublisherMock).publishEvent(errand);
 		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
-		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 		verifyNoMoreInteractions(errandRepositoryMock, applicationEventPublisherMock);
 	}
 
@@ -302,7 +301,6 @@ class StakeholderServiceTest {
 		verify(errandRepositoryMock).findWithPessimisticLockingByIdAndMunicipalityIdAndNamespace(errandId, MUNICIPALITY_ID, NAMESPACE);
 		verify(applicationEventPublisherMock).publishEvent(errand);
 		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
-		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verifyNoMoreInteractions(errandRepositoryMock, applicationEventPublisherMock);
 	}
@@ -339,7 +337,6 @@ class StakeholderServiceTest {
 		verify(errandRepositoryMock).saveAndFlush(errand);
 		verify(applicationEventPublisherMock).publishEvent(errand);
 		verify(applicationEventPublisherMock).publishEvent(ErrandChanged.updated(errand));
-		assertThat(errand.getUpdated()).isCloseTo(OffsetDateTime.now(), within(5, SECONDS));
 		verifyNoMoreInteractions(errandRepositoryMock, applicationEventPublisherMock);
 	}
 }

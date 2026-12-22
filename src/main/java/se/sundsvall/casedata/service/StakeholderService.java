@@ -87,6 +87,9 @@ public class StakeholderService {
 
 		patchStakeholder(entity, stakeholder);
 		stakeholderRepository.save(entity);
+		// StakeholderListener sets updated on the errand during the flush, too late for the errand to be saved. Set here, so
+		// that its version and sourceModified change as well
+		errand.setUpdated(now(systemDefault()));
 		publishChange(errand);
 	}
 
@@ -101,6 +104,9 @@ public class StakeholderService {
 
 		putStakeholder(entity, stakeholder);
 		stakeholderRepository.save(entity);
+		// StakeholderListener sets updated on the errand during the flush, too late for the errand to be saved. Set here, so
+		// that its version and sourceModified change as well
+		errand.setUpdated(now(systemDefault()));
 		publishChange(errand);
 	}
 
@@ -149,12 +155,9 @@ public class StakeholderService {
 	}
 
 	/**
-	 * Tells party-overview that the parties of the errand have changed. Sets updated on the errand, which is not changed
-	 * by a change to its stakeholders alone, so that its version and sourceModified change as well. Called before the
-	 * errand is flushed.
+	 * Tells party-overview that the parties of the errand have changed.
 	 */
 	private void publishChange(final ErrandEntity errand) {
-		errand.setUpdated(now(systemDefault()));
 		applicationEventPublisher.publishEvent(ErrandChanged.updated(errand));
 	}
 
